@@ -20,6 +20,16 @@ export type PatchNoteBullet =
 
 export const CARDMAGIC_PATCH_NOTES: PatchNoteEntry[] = [
   {
+    version: "3.39.9",
+    date: "2026-12-05",
+    title: "Saga cursor lands where you click",
+    branches: ["beta"],
+    bullets: [
+      "Clicking a word in a Saga chapter on the card now puts the cursor at that word in the chapter editor, instead of at the end of the text.",
+      "Clicking beside a chapter's text puts the cursor at the start or end of that chapter.",
+    ],
+  },
+  {
     version: "3.39.8",
     date: "2026-12-05",
     title: "Cursor lands where you click",

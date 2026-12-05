@@ -111,7 +111,12 @@ import {
 } from "@/lib/export-flatten";
 import { getDisplayRulesText, getKeywordRulesText } from "@/lib/keyword-text";
 import { getLoyaltyAbilities, getStartingLoyalty } from "@/lib/planeswalker";
-import { isCardTextBoxEmpty, resolveRulesTextCardNameToken } from "@/lib/rules-text";
+import {
+  getRawOffsetAfterRenderedText,
+  indexOfOrderedPart,
+  isCardTextBoxEmpty,
+  resolveRulesTextCardNameToken,
+} from "@/lib/rules-text";
 import {
   getModernArtistLine,
   getModernCollectorLine,
@@ -863,12 +868,15 @@ function AutoHeightTextInput({ inputRef, value, textStyle, ...props }: AutoHeigh
 }
 
 type PressPoint = { pageX: number; pageY: number };
+// Where the caret goes in a newly focused editor: the pressed point, a function from
+// the editor's text to an offset in it, or nothing for the end of the text.
+type CaretTarget = PressPoint | ((text: string) => number) | null;
 
 // Focuses a rules-section editor the way a direct click on it would. On web the caret
-// goes to the pressed point (a press beside the text resolves to the nearest line),
-// or to the end of the text when there is no press point to map. Native keeps its
-// default caret.
-function focusInlineEditor(input: TextInput | null, press: PressPoint | null) {
+// goes to its target: the pressed point (a press beside the text resolves to the
+// nearest line), a computed offset, or the end of the text. Native keeps its default
+// caret.
+function focusInlineEditor(input: TextInput | null, target: CaretTarget) {
   input?.focus();
 
   if (Platform.OS !== "web" || !input) {
@@ -878,11 +886,13 @@ function focusInlineEditor(input: TextInput | null, press: PressPoint | null) {
   const element = input as unknown as HTMLInputElement | HTMLTextAreaElement;
   let offset = element.value.length;
 
-  if (press) {
+  if (typeof target === "function") {
+    offset = target(element.value);
+  } else if (target) {
     const bounds = element.getBoundingClientRect();
     const caret = document.caretPositionFromPoint?.(
-      Math.min(Math.max(press.pageX - window.scrollX, bounds.left + 1), bounds.right - 1),
-      Math.min(Math.max(press.pageY - window.scrollY, bounds.top + 1), bounds.bottom - 1),
+      Math.min(Math.max(target.pageX - window.scrollX, bounds.left + 1), bounds.right - 1),
+      Math.min(Math.max(target.pageY - window.scrollY, bounds.top + 1), bounds.bottom - 1),
     );
 
     if (caret?.offsetNode === element) {
@@ -897,32 +907,37 @@ function focusInlineEditor(input: TextInput | null, press: PressPoint | null) {
 // activates it has no input to land on. The returned function selects the section
 // and focuses the given editor: immediately when it is already mounted, otherwise
 // right after it mounts. Pass the press event when the editor is laid out where the
-// rendered text was, so the caret lands on the pressed character; without it the
-// caret goes to the end. An empty text box opens the rules sheet instead, so no
+// rendered text was, so the caret lands on the pressed character, or a function that
+// places the caret in the editor's text; without either the caret goes to the end. An empty text box opens the rules sheet instead, so no
 // focus is queued for it.
 function useInlineRulesEdit(
   active: boolean,
   faceCard: CardDraft,
   onSectionPress: SectionPressHandler,
 ) {
-  const pendingRef = useRef<{ inputRef: RefObject<TextInput | null>; press: PressPoint | null } | null>(null);
+  const pendingRef = useRef<{ inputRef: RefObject<TextInput | null>; target: CaretTarget } | null>(null);
 
   useEffect(() => {
     const pending = pendingRef.current;
     pendingRef.current = null;
 
     if (active && pending) {
-      focusInlineEditor(pending.inputRef.current, pending.press);
+      focusInlineEditor(pending.inputRef.current, pending.target);
     }
   }, [active]);
 
-  return (inputRef: RefObject<TextInput | null>, event?: GestureResponderEvent) => {
-    const press = event ? { pageX: event.nativeEvent.pageX, pageY: event.nativeEvent.pageY } : null;
+  return (inputRef: RefObject<TextInput | null>, caret?: GestureResponderEvent | ((text: string) => number)) => {
+    const target: CaretTarget =
+      typeof caret === "function"
+        ? caret
+        : caret
+          ? { pageX: caret.nativeEvent.pageX, pageY: caret.nativeEvent.pageY }
+          : null;
 
     if (active) {
-      focusInlineEditor(inputRef.current, press);
+      focusInlineEditor(inputRef.current, target);
     } else if (!isCardTextBoxEmpty(faceCard)) {
-      pendingRef.current = { inputRef, press };
+      pendingRef.current = { inputRef, target };
     }
     onSectionPress("rules");
   };
@@ -7494,17 +7509,61 @@ function SagaRulesPanel({
   const textAreaRect = TYPE_FRAME_SECTION_RECTS.saga?.textArea ?? CARD_COORDINATES.textArea;
   const chapterEditorText = getSagaEditableChapterText(layout.entries);
   const sagaRulesInputRef = useRef<TextInput>(null);
+  const chapterViewsRef = useRef<(View | null)[]>([]);
   const editRulesInline = useInlineRulesEdit(active, faceCard, onSectionPress);
   const editableChapterText = active
     ? getSagaEditableChapterTextFromRules(faceCard.rulesText, layout.reminderText, chapterEditorText)
     : chapterEditorText;
+
+  // The editor is one block of "I — text" lines rather than the chapter boxes, so a
+  // press cannot be mapped by position as in the other editors. Resolve it against the
+  // rendered chapter text while that is still on screen, then find the same character
+  // in the editor's text.
+  const getCaretForPress = (event: GestureResponderEvent) => {
+    if (Platform.OS !== "web") {
+      return undefined;
+    }
+
+    const caret = document.caretPositionFromPoint?.(
+      event.nativeEvent.pageX - window.scrollX,
+      event.nativeEvent.pageY - window.scrollY,
+    );
+    const chapterElements = chapterViewsRef.current as unknown as (HTMLElement | null)[];
+    const index = caret ? chapterElements.findIndex((element) => element?.contains(caret.offsetNode)) : -1;
+    const chapterElement = chapterElements[index];
+    const chapterText = layout.entries[index]?.text;
+
+    if (!caret || !chapterElement || chapterText === undefined) {
+      return undefined;
+    }
+
+    // A press in the chapter's box but off its text goes to the end of the chapter.
+    let offsetInChapter = chapterText.length;
+
+    if (caret.offsetNode.nodeType === Node.TEXT_NODE) {
+      // At the start of a text run, anchor to the character after the caret: what
+      // precedes the run (a symbol, a line break) may not have been rendered as text.
+      const atRunStart = caret.offset === 0 && Boolean(caret.offsetNode.textContent);
+      const rendered = document.createRange();
+      rendered.selectNodeContents(chapterElement);
+      rendered.setEnd(caret.offsetNode, atRunStart ? 1 : caret.offset);
+      offsetInChapter = getRawOffsetAfterRenderedText(chapterText, rendered.toString()) - (atRunStart ? 1 : 0);
+    }
+
+    const chapterTexts = layout.entries.map((entry) => entry.text);
+
+    return (text: string) => {
+      const chapterStart = indexOfOrderedPart(text, chapterTexts, index);
+      return chapterStart < 0 ? text.length : chapterStart + offsetInChapter;
+    };
+  };
 
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Edit Saga chapter text"
-        onPress={() => editRulesInline(sagaRulesInputRef)}
+        onPress={(event) => editRulesInline(sagaRulesInputRef, getCaretForPress(event))}
         style={{
           ...rectStyle(textAreaRect),
           ...zone("rules", 3),
@@ -7531,11 +7590,15 @@ function SagaRulesPanel({
             submitBehavior="newline"
             scrollEnabled={false}
             style={{
-              position: "absolute",
-              left: percent((SAGA_COORDINATES.chapterText.x - textAreaRect.x) / textAreaRect.width),
-              top: percent((SAGA_COORDINATES.reminderDividerY - textAreaRect.y) / textAreaRect.height),
-              width: percent(SAGA_COORDINATES.chapterText.width / textAreaRect.width),
-              height: percent((437 - SAGA_COORDINATES.reminderDividerY) / textAreaRect.height),
+              ...rectStyleWithin(
+                {
+                  x: SAGA_COORDINATES.chapterText.x,
+                  y: SAGA_COORDINATES.reminderDividerY,
+                  width: SAGA_COORDINATES.chapterText.width,
+                  height: 437 - SAGA_COORDINATES.reminderDividerY,
+                },
+                textAreaRect,
+              ),
               color: "#12120f",
               fontFamily: FULL_MAGIC_PACK.fontFamilies.body,
               ...getWebSafeEditableTextMetrics(12.8 * scale, 15.6 * scale),
@@ -7547,7 +7610,52 @@ function SagaRulesPanel({
               textAlignVertical: "top",
             }}
           />
-        ) : null}
+        ) : (
+          // Rendered chapters sit inside the pressable, not in the overlay below, so the
+          // browser can resolve a press to the character under it.
+          visualLayout.boxes.map((box, index) => {
+            const entry = layout.entries[index];
+
+            if (!entry) {
+              return null;
+            }
+
+            const metrics = getSagaEntryTextMetrics(entry.text, box.height);
+            return (
+              <View
+                key={`saga-entry-${index}`}
+                ref={(view) => {
+                  chapterViewsRef.current[index] = view;
+                }}
+                style={{
+                  ...rectStyleWithin(
+                    {
+                      x: SAGA_COORDINATES.chapterText.x,
+                      y: box.y,
+                      width: SAGA_COORDINATES.chapterText.width,
+                      height: box.height,
+                    },
+                    textAreaRect,
+                  ),
+                  justifyContent: "center",
+                  overflow: "hidden",
+                  paddingBottom: 3 * scale,
+                  paddingTop: 3 * scale,
+                }}
+              >
+                <SagaTextContent
+                  value={entry.text}
+                  color="#11110e"
+                  fontFamily={FULL_MAGIC_PACK.fontFamilies.body}
+                  italicFontFamily={FULL_MAGIC_PACK.fontFamilies.italic}
+                  fontSize={metrics.fontSize * scale}
+                  lineHeight={metrics.lineHeight * scale}
+                  symbolSize={metrics.fontSize * scale * 1.14}
+                />
+              </View>
+            );
+          })
+        )}
       </Pressable>
       <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
         <View
@@ -7568,47 +7676,6 @@ function SagaRulesPanel({
             {layout.reminderText}
           </Text>
         </View>
-        {!active ? (
-          <>
-            {visualLayout.boxes.map((box, index) => {
-              const entry = layout.entries[index];
-
-              if (!entry) {
-                return null;
-              }
-
-              const metrics = getSagaEntryTextMetrics(entry.text, box.height);
-              return (
-                <View
-                  key={`saga-entry-${index}`}
-                  pointerEvents="none"
-                  style={{
-                    ...rectStyle({
-                      x: SAGA_COORDINATES.chapterText.x,
-                      y: box.y,
-                      width: SAGA_COORDINATES.chapterText.width,
-                      height: box.height,
-                    }),
-                    justifyContent: "center",
-                    overflow: "hidden",
-                    paddingBottom: 3 * scale,
-                    paddingTop: 3 * scale,
-                  }}
-                >
-                  <SagaTextContent
-                    value={entry.text}
-                    color="#11110e"
-                    fontFamily={FULL_MAGIC_PACK.fontFamilies.body}
-                    italicFontFamily={FULL_MAGIC_PACK.fontFamilies.italic}
-                    fontSize={metrics.fontSize * scale}
-                    lineHeight={metrics.lineHeight * scale}
-                    symbolSize={metrics.fontSize * scale * 1.14}
-                  />
-                </View>
-              );
-            })}
-          </>
-        ) : null}
       </View>
     </View>
   );
@@ -11291,6 +11358,17 @@ function rectStyle(rect: CoordinateRect) {
     top: percent(rect.y / CARD_COORDINATES.height),
     width: percent(rect.width / CARD_COORDINATES.width),
     height: percent(rect.height / CARD_COORDINATES.height),
+  };
+}
+
+// `rect` placed inside `container`, both in card coordinates.
+function rectStyleWithin(rect: CoordinateRect, container: CoordinateRect) {
+  return {
+    position: "absolute" as const,
+    left: percent((rect.x - container.x) / container.width),
+    top: percent((rect.y - container.y) / container.height),
+    width: percent(rect.width / container.width),
+    height: percent(rect.height / container.height),
   };
 }
 

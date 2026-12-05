@@ -5,7 +5,7 @@ import {LinearGradient} from "expo-linear-gradient";
 import {useFonts} from "expo-font";
 import {StatusBar} from "expo-status-bar";
 import {ArrowDown, ArrowUp, BookOpen, Check, Database, Download, Layers, ListPlus, Minus, Palette, Pencil, Plus, RefreshCw, RotateCw, Save, Share2, Shuffle, Sparkles, Trash2, Undo2, Upload, UserPlus, Users, X} from "lucide-react-native";
-import {Component, memo, type ErrorInfo, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useReducer, useRef, useState} from "react";
+import {Component, type ComponentRef, memo, type ErrorInfo, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useReducer, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {
   ActivityIndicator,
@@ -525,6 +525,9 @@ function isSetCardImageRenderFailure(status: SetCardImageRenderStatus | undefine
 function isSetCardImageRenderProgress(status: SetCardImageRenderStatus | undefined) {
   return Boolean(status && status.phase !== "failed" && status.phase !== "ready-remote");
 }
+
+type ViewInstance = ComponentRef<typeof View>;
+type ScrollViewInstance = ComponentRef<typeof ScrollView>;
 
 function isAnonymousSupabaseUser(user: SupabaseUser | null | undefined) {
   return Boolean(user && "is_anonymous" in user && user.is_anonymous);
@@ -5243,7 +5246,7 @@ function waitForRenderFrame(delayMs = 120) {
 }
 
 async function waitForExportPreviewRef(
-  ref: RefObject<View | null>,
+  ref: RefObject<ViewInstance | null>,
   options: {
     nativeID?: string;
     timeoutMs?: number;
@@ -5264,7 +5267,7 @@ async function waitForExportPreviewRef(
         document.querySelector(`[data-testid="${options.nativeID.replace(/["\\]/g, "\\$&")}"]`);
 
       if (webElement) {
-        return webElement as unknown as View;
+        return webElement as unknown as ViewInstance;
       }
     }
 
@@ -5274,7 +5277,7 @@ async function waitForExportPreviewRef(
   throw new Error(options.errorMessage);
 }
 
-async function waitForExportPreviewImages(target: View | HTMLElement | null, timeoutMs = 3000) {
+async function waitForExportPreviewImages(target: ViewInstance | HTMLElement | null, timeoutMs = 3000) {
   if (Platform.OS !== "web" || !target || typeof HTMLImageElement === "undefined") {
     return;
   }
@@ -6574,7 +6577,7 @@ async function captureWebPngWithHtml2Canvas(element: HTMLElement): Promise<strin
   return String(result);
 }
 
-async function captureCardMagicPng(target: View | null): Promise<string> {
+async function captureCardMagicPng(target: ViewInstance | null): Promise<string> {
   if (!target) {
     throw new Error("CardMagic could not find the rendered card preview.");
   }
@@ -6642,7 +6645,7 @@ function getElementRenderAspectRatio(element: HTMLElement) {
 }
 
 async function createWebSetCardUploadImage(
-  target: View | null,
+  target: ViewInstance | null,
   onStatus?: (status: SetCardImageRenderStatusDraft) => void,
 ): Promise<SetCardUploadImage> {
   if (!target) {
@@ -6757,7 +6760,7 @@ async function createNativeSetCardUploadImage(
   throw new Error("CardMagic could not compress the set card preview for upload.");
 }
 
-async function exportCardMagicPng(fileName: string, target: View | null) {
+async function exportCardMagicPng(fileName: string, target: ViewInstance | null) {
   try {
     const result = await captureCardMagicPng(target);
 
@@ -6915,14 +6918,14 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<CardSection | null>(null);
   const [sheetSection, setSheetSection] = useState<CardSection | null>(null);
   const previewBoundsRef = useRef<CoordinateBounds | null>(null);
-  const previewContainerRef = useRef<View>(null);
-  const visibleCardExportRef = useRef<View>(null);
+  const previewContainerRef = useRef<ViewInstance>(null);
+  const visibleCardExportRef = useRef<ViewInstance>(null);
   const visibleCardExportActive = false;
-  const mainScrollRef = useRef<ScrollView>(null);
+  const mainScrollRef = useRef<ScrollViewInstance>(null);
   const mainScrollWindowRef = useRef<MainScrollWindow | null>(null);
   const communityScrollBoundaryHandlerRef = useRef<MainScrollBoundaryHandler | null>(null);
-  const singleExportContainerRef = useRef<View>(null);
-  const batchExportContainerRef = useRef<View>(null);
+  const singleExportContainerRef = useRef<ViewInstance>(null);
+  const batchExportContainerRef = useRef<ViewInstance>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("edit");
   const [customKeywordDefinitions, setCustomKeywordDefinitions] = useState<KeywordDefinition[]>([]);
   const [cardSets, setCardSets] = useState<CardSet[]>(createDefaultCardSets);
@@ -15868,7 +15871,7 @@ function FlatCardExportRenderHost({
   customBacks,
 }: {
   target: FlatCardExportTarget | null;
-  containerRef: RefObject<View | null>;
+  containerRef: RefObject<ViewInstance | null>;
   nativeID: string;
   customBacks: CustomCardBackEntry[];
 }) {
@@ -18653,7 +18656,7 @@ function SetCardsGrid({
   ) => void;
   showMoreCards: (setId: string) => void;
 }) {
-  const gridRef = useRef<View>(null);
+  const gridRef = useRef<ViewInstance>(null);
   const { height: viewportHeight } = useWindowDimensions();
   const [gridViewportY, setGridViewportY] = useState<number | null>(null);
   const safeGridColumns = Math.max(1, gridColumns);

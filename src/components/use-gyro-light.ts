@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Platform } from "react-native";
 import { makeMutable, type SharedValue } from "react-native-reanimated";
 
 /**
@@ -33,7 +34,10 @@ async function start() {
   try {
     const { DeviceMotion } = await import("expo-sensors");
 
-    DeviceMotion.setUpdateInterval(60);
+    // The web DeviceMotion backend samples at a fixed rate and only warns on this call.
+    if (Platform.OS !== "web") {
+      DeviceMotion.setUpdateInterval(60);
+    }
     subscription = DeviceMotion.addListener((data) => {
       const rotation = data.rotation;
 

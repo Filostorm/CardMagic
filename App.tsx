@@ -248,6 +248,7 @@ import {
   isTransformingTypeFrame,
   toDfcFacePatch,
 } from "@/lib/dfc";
+import { isCardTextBoxEmpty } from "@/lib/rules-text";
 import {
   DEFAULT_ART_TRANSFORM,
   cardEditorReducer,
@@ -10264,11 +10265,7 @@ export default function App() {
       return;
     }
 
-    if (
-      section === "rules" &&
-      faceCard.rulesText.trim().length === 0 &&
-      faceCard.flavorText.trim().length === 0
-    ) {
+    if (section === "rules" && isCardTextBoxEmpty(faceCard)) {
       setSheetSection(section);
     }
   };

@@ -20,6 +20,15 @@ export type PatchNoteBullet =
 
 export const CARDMAGIC_PATCH_NOTES: PatchNoteEntry[] = [
   {
+    version: "3.39.5",
+    date: "2026-12-05",
+    title: "Adventure spell editing",
+    branches: ["beta"],
+    bullets: [
+      "Clicking an adventure spell's name, type line, mana cost, or rules text on the card now selects it and starts editing on the first click.",
+    ],
+  },
+  {
     version: "3.39.4",
     date: "2026-12-05",
     title: "One-click card text editing",

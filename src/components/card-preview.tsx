@@ -110,7 +110,7 @@ import {
 } from "@/lib/export-flatten";
 import { getDisplayRulesText, getKeywordRulesText } from "@/lib/keyword-text";
 import { getLoyaltyAbilities, getStartingLoyalty } from "@/lib/planeswalker";
-import { resolveRulesTextCardNameToken } from "@/lib/rules-text";
+import { isCardTextBoxEmpty, resolveRulesTextCardNameToken } from "@/lib/rules-text";
 import {
   getModernArtistLine,
   getModernCollectorLine,
@@ -790,10 +790,17 @@ function getExportTitleText(title: string) {
   return (title || "Untitled").replace(/\bV(?=[a-z])/g, "V\u200A");
 }
 
-// Rules-style editors only mount once their section is active, so the press that
-// activates the section has no input to land on. The returned function focuses the
-// given editor immediately when it is mounted, or right after the section activates.
-function useInlineEditorFocus(active: boolean) {
+// Rules-section editors only mount once the section is active, so the press that
+// activates it has no input to land on. The returned function selects the section
+// and focuses the given editor: immediately when it is already mounted, otherwise
+// right after it mounts. An empty text box opens the rules sheet instead, so no
+// focus is queued for it.
+function useInlineRulesEdit(
+  activeSection: CardSection | null | undefined,
+  faceCard: CardDraft,
+  onSectionPress: SectionPressHandler,
+) {
+  const active = activeSection === "rules";
   const pendingInputRef = useRef<RefObject<TextInput | null> | null>(null);
 
   useEffect(() => {
@@ -806,9 +813,10 @@ function useInlineEditorFocus(active: boolean) {
   return (inputRef: RefObject<TextInput | null>) => {
     if (active) {
       inputRef.current?.focus();
-    } else {
+    } else if (!isCardTextBoxEmpty(faceCard)) {
       pendingInputRef.current = inputRef;
     }
+    onSectionPress("rules");
   };
 }
 
@@ -2246,7 +2254,11 @@ function CardPreviewComponent({
   const rulesSheetZoneRect = textBoxFrameRect;
   const rulesTextInputRef = useRef<TextInput>(null);
   const flavorTextInputRef = useRef<TextInput>(null);
-  const focusInlineEditor = useInlineEditorFocus(activeSection === "rules");
+  const adventureNameInputRef = useRef<TextInput>(null);
+  const adventureManaCostInputRef = useRef<TextInput>(null);
+  const adventureTypeLineInputRef = useRef<TextInput>(null);
+  const adventureRulesInputRef = useRef<TextInput>(null);
+  const editRulesInline = useInlineRulesEdit(activeSection, faceCard, onSectionPress);
   const handleRulesTextPress = (event: GestureResponderEvent) => {
     if (
       activeSection !== "rules" &&
@@ -2256,11 +2268,7 @@ function CardPreviewComponent({
       return;
     }
 
-    // An empty text box is routed to the sheet, so only hand focus to an editor with text.
-    if (faceCard.rulesText.trim().length > 0) {
-      focusInlineEditor(rulesTextInputRef);
-    }
-    onSectionPress("rules");
+    editRulesInline(rulesTextInputRef);
   };
   const handleFlavorTextPress = (event: GestureResponderEvent) => {
     if (
@@ -2271,10 +2279,7 @@ function CardPreviewComponent({
       return;
     }
 
-    if (faceCard.flavorText.trim().length > 0) {
-      focusInlineEditor(flavorTextInputRef);
-    }
-    onSectionPress("rules");
+    editRulesInline(flavorTextInputRef);
   };
   useEffect(() => {
     let cancelled = false;
@@ -3589,7 +3594,7 @@ function CardPreviewComponent({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit adventure spell"
-            onPress={() => onSectionPress("rules")}
+            onPress={() => editRulesInline(adventureNameInputRef)}
             style={{
               ...rectStyle({
                 x: ADVENTURE_SPELL_LAYOUT.nameRect.x,
@@ -3606,8 +3611,10 @@ function CardPreviewComponent({
               ...zone("rules", 3),
             }}
           />
-          <View
-            pointerEvents="box-none"
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit adventure name"
+            onPress={() => editRulesInline(adventureNameInputRef)}
             style={{
               ...rectStyle(ADVENTURE_SPELL_LAYOUT.nameRect),
               justifyContent: "center",
@@ -3615,6 +3622,7 @@ function CardPreviewComponent({
           >
             {activeSection === "rules" ? (
               <TextInput
+                ref={adventureNameInputRef}
                 accessibilityLabel="Adventure name"
                 value={adventureDefaults.name}
                 onChangeText={(adventureName) => onChange({ adventureName })}
@@ -3648,11 +3656,11 @@ function CardPreviewComponent({
                 {adventureDefaults.name}
               </Text>
             )}
-          </View>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit adventure mana cost"
-            onPress={() => onSectionPress("rules")}
+            onPress={() => editRulesInline(adventureManaCostInputRef)}
             style={{
               ...rectStyle(ADVENTURE_SPELL_LAYOUT.manaCostRect),
               alignItems: "flex-end",
@@ -3662,6 +3670,7 @@ function CardPreviewComponent({
           >
             {activeSection === "rules" ? (
               <TextInput
+                ref={adventureManaCostInputRef}
                 accessibilityLabel="Adventure mana cost"
                 value={adventureDefaults.manaCost}
                 onChangeText={(adventureManaCost) => onChange({ adventureManaCost })}
@@ -3703,8 +3712,10 @@ function CardPreviewComponent({
               </View>
             )}
           </Pressable>
-          <View
-            pointerEvents="box-none"
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit adventure type line"
+            onPress={() => editRulesInline(adventureTypeLineInputRef)}
             style={{
               ...rectStyle(ADVENTURE_SPELL_LAYOUT.typeLineRect),
               justifyContent: "center",
@@ -3712,6 +3723,7 @@ function CardPreviewComponent({
           >
             {activeSection === "rules" ? (
               <TextInput
+                ref={adventureTypeLineInputRef}
                 accessibilityLabel="Adventure type line"
                 value={adventureDefaults.typeLine}
                 onChangeText={(adventureTypeLine) =>
@@ -3745,11 +3757,11 @@ function CardPreviewComponent({
                 {adventureDefaults.typeLine}
               </Text>
             )}
-          </View>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit adventure rules text"
-            onPress={() => onSectionPress("rules")}
+            onPress={() => editRulesInline(adventureRulesInputRef)}
             style={{
               ...rectStyle(ADVENTURE_SPELL_LAYOUT.rulesRect),
               justifyContent: "center",
@@ -3758,6 +3770,7 @@ function CardPreviewComponent({
           >
             {activeSection === "rules" ? (
               <TextInput
+                ref={adventureRulesInputRef}
                 accessibilityLabel="Adventure rules text"
                 value={adventureDefaults.rulesText}
                 onChangeText={(adventureRulesText) => onChange({ adventureRulesText })}
@@ -6577,7 +6590,7 @@ function BattleFrontPreview({
   };
   const stampBackingConfig = getSecurityStampBackingConfig(faceCard, frameIdentity);
   const battleRulesInputRef = useRef<TextInput>(null);
-  const focusInlineEditor = useInlineEditorFocus(activeSection === "rules");
+  const editRulesInline = useInlineRulesEdit(activeSection, faceCard, onSectionPress);
 
   return (
     <View
@@ -6874,13 +6887,7 @@ function BattleFrontPreview({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Edit battle rules text"
-        onPress={() => {
-          // An empty text box is routed to the sheet, so only hand focus to an editor with text.
-          if (faceCard.rulesText.trim().length > 0) {
-            focusInlineEditor(battleRulesInputRef);
-          }
-          onSectionPress("rules");
-        }}
+        onPress={() => editRulesInline(battleRulesInputRef)}
         style={{
           ...battleRectStyle(BATTLE_COORDINATES.rulesPanel),
           overflow: "hidden",

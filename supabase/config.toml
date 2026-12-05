@@ -8,7 +8,10 @@ additional_redirect_urls = [
   "https://craftsmannsoftware.com/internal/metrics",
   "https://craftsmannsoftware.com/internal/metrics/**",
   "http://localhost:8082/**",
-  "http://localhost:3000/**"
+  "http://localhost:3000/**",
+  # Commander Toolbox signs in with this project (native app callback and web site).
+  "teampicker://auth/callback",
+  "https://commandertoolbox.craftsmannsoftware.com/auth/callback"
 ]
 
 [auth.mfa.totp]

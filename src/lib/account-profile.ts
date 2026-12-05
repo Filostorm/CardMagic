@@ -1,4 +1,4 @@
-import { getAuthPasswordRecoveryRedirectUrl, supabase } from "@/lib/supabase";
+import { getAuthOAuthRedirectUrl, getAuthPasswordRecoveryRedirectUrl, supabase } from "@/lib/supabase";
 
 export type AccountProfile = {
   username?: string;
@@ -108,6 +108,25 @@ export async function sendAccountPasswordResetEmail(email: string): Promise<void
 
   const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
     redirectTo: getAuthPasswordRecoveryRedirectUrl(),
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export type AccountOAuthProvider = "apple" | "google";
+
+// Starts the provider redirect; on web the browser navigates away, so this only settles
+// early when the redirect could not be started.
+export async function signInWithAccountOAuthProvider(provider: AccountOAuthProvider): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase is not configured.");
+  }
+
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: getAuthOAuthRedirectUrl() },
   });
 
   if (error) {

@@ -2,15 +2,18 @@ import { Bell, BookOpen, Check, ChevronDown, KeyRound, RefreshCw, Save, Sparkles
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import type { TextInputProps } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 
 import {
+  type AccountOAuthProvider,
   type AccountProfile,
   changeAccountPassword,
   deleteAccount,
   fetchAccountProfile,
   sendAccountPasswordResetEmail,
   setAccountPasswordFromRecovery,
+  signInWithAccountOAuthProvider,
   updateAccountUsername,
 } from "@/lib/account-profile";
 import type { CommunityNotificationPayload } from "@/lib/account-sets";
@@ -20,6 +23,7 @@ type AccountModalProps = {
   visible: boolean;
   user: SupabaseUser | null;
   passwordRecoveryMode?: boolean;
+  initialMessage?: string | null;
   onClose: () => void;
   onAuthSuccess: () => void;
   onPasswordRecoveryComplete?: () => void;
@@ -64,6 +68,7 @@ export function AccountModal({
   visible,
   user,
   passwordRecoveryMode = false,
+  initialMessage = null,
   onClose,
   onAuthSuccess,
   onPasswordRecoveryComplete,
@@ -87,7 +92,7 @@ export function AccountModal({
   const [recoveryPasswordConfirm, setRecoveryPasswordConfirm] = useState("");
   const [passwordPanelOpen, setPasswordPanelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(initialMessage);
   const accountLabel = useMemo(() => user?.email ?? "Not signed in", [user?.email]);
   const unreadNotificationIds = useMemo(
     () => notifications.filter((notification) => !notification.readAt).map((notification) => notification.id),
@@ -202,6 +207,19 @@ export function AccountModal({
 
       setMessage("Account created. Check your email if confirmation is enabled.");
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const runOAuthSignIn = async (provider: AccountOAuthProvider) => {
+    setBusy(true);
+    setMessage(null);
+
+    try {
+      // On success the browser leaves for the provider, so the busy state is only cleared on failure.
+      await signInWithAccountOAuthProvider(provider);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to start sign-in.");
       setBusy(false);
     }
   };
@@ -590,6 +608,21 @@ export function AccountModal({
               </>
             ) : (
               <>
+                {Platform.OS === "web" ? (
+                  <>
+                    <OAuthButton
+                      provider="apple"
+                      disabled={busy || !isSupabaseConfigured}
+                      onPress={() => void runOAuthSignIn("apple")}
+                    />
+                    <OAuthButton
+                      provider="google"
+                      disabled={busy || !isSupabaseConfigured}
+                      onPress={() => void runOAuthSignIn("google")}
+                    />
+                    <OrDivider />
+                  </>
+                ) : null}
                 <TextInput
                   nativeID="cardmagic-login-username"
                   accessibilityLabel="Email"
@@ -1017,6 +1050,100 @@ function SecondaryButton({ label, disabled, onPress }: { label: string; disabled
         {label}
       </Text>
     </Pressable>
+  );
+}
+
+// Provider buttons follow each vendor's sign-in branding rules (logo, label, and colors are
+// prescribed) rather than the app's own button palette: Apple is white-on-black, Google is
+// the standard light theme. Both match the 46px pill height of the neighboring buttons.
+const OAUTH_BUTTON_THEME = {
+  apple: { label: "Continue with Apple", backgroundColor: "#000000", borderColor: "#000000", textColor: "#ffffff" },
+  google: { label: "Continue with Google", backgroundColor: "#ffffff", borderColor: "#747775", textColor: "#1f1f1f" },
+} as const;
+
+function OAuthButton({
+  provider,
+  disabled,
+  onPress,
+}: {
+  provider: AccountOAuthProvider;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const theme = OAUTH_BUTTON_THEME[provider];
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={theme.label}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        minHeight: 46,
+        borderRadius: 23,
+        borderCurve: "continuous",
+        borderWidth: 1,
+        borderColor: theme.borderColor,
+        backgroundColor: theme.backgroundColor,
+        opacity: disabled ? 0.5 : 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 10,
+        paddingHorizontal: 16,
+      }}
+    >
+      {provider === "apple" ? <AppleLogo /> : <GoogleLogo />}
+      <Text selectable={false} numberOfLines={1} style={{ color: theme.textColor, fontSize: 14, fontWeight: "600" }}>
+        {theme.label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function AppleLogo() {
+  return (
+    <Svg width={17} height={17} viewBox="0 0 24 24" style={{ marginTop: -2 }}>
+      <Path
+        fill="#ffffff"
+        d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"
+      />
+    </Svg>
+  );
+}
+
+function GoogleLogo() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 18 18">
+      <Path
+        fill="#4285F4"
+        d="M17.64 9.2045c0-.6381-.0573-1.2518-.1636-1.8409H9v3.4814h4.8436c-.2086 1.125-.8427 2.0782-1.7959 2.7164v2.2581h2.9087c1.7018-1.5668 2.6836-3.874 2.6836-6.615z"
+      />
+      <Path
+        fill="#34A853"
+        d="M9 18c2.43 0 4.4673-.8059 5.9564-2.1805l-2.9087-2.2581c-.8059.54-1.8368.8591-3.0477.8591-2.3441 0-4.3282-1.5832-5.0359-3.7104H.9574v2.3318C2.4382 15.9832 5.4818 18 9 18z"
+      />
+      <Path
+        fill="#FBBC05"
+        d="M3.9641 10.71c-.18-.54-.2823-1.1168-.2823-1.71s.1023-1.17.2823-1.71V4.9582H.9574C.3477 6.1732 0 7.5477 0 9s.3477 2.8268.9574 4.0418L3.9641 10.71z"
+      />
+      <Path
+        fill="#EA4335"
+        d="M9 3.5795c1.3214 0 2.5077.4541 3.4405 1.346l2.5813-2.5814C13.4632.8918 11.426 0 9 0 5.4818 0 2.4382 2.0168.9574 4.9582L3.9641 7.29C4.6718 5.1627 6.6559 3.5795 9 3.5795z"
+      />
+    </Svg>
+  );
+}
+
+function OrDivider() {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <View style={{ flex: 1, height: 1, backgroundColor: "#d8dbe2" }} />
+      <Text selectable={false} style={{ color: "#68707d", fontSize: 11, fontWeight: "800", textTransform: "uppercase" }}>
+        or
+      </Text>
+      <View style={{ flex: 1, height: 1, backgroundColor: "#d8dbe2" }} />
+    </View>
   );
 }
 

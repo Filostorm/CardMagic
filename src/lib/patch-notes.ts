@@ -20,6 +20,15 @@ export type PatchNoteBullet =
 
 export const CARDMAGIC_PATCH_NOTES: PatchNoteEntry[] = [
   {
+    version: "3.40.0",
+    date: "2026-12-05",
+    title: "Sign in with Apple and Google",
+    bullets: [
+      "The account screen on the web now offers Continue with Apple and Continue with Google alongside email and password.",
+      "If a provider sign-in is cancelled or fails, the account screen reopens with the reason so you can retry.",
+    ],
+  },
+  {
     version: "3.39.3",
     date: "2026-11-09",
     title: "Saved sets restored",

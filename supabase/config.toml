@@ -5,6 +5,7 @@ site_url = "https://cardmagic.craftsmannsoftware.com"
 additional_redirect_urls = [
   "https://cardmagic.craftsmannsoftware.com",
   "https://cardmagic.craftsmannsoftware.com/**",
+  "https://beta.cardmagic-5dy.pages.dev/**",
   "https://craftsmannsoftware.com/internal/metrics",
   "https://craftsmannsoftware.com/internal/metrics/**",
   "http://localhost:8082/**",
@@ -23,6 +24,19 @@ secure_password_change = false
 max_frequency = "1m0s"
 otp_length = 8
 otp_expiry = 3600
+
+# OAuth providers for "Continue with Apple/Google". Credentials come from the Apple Developer
+# Services ID and the Google Cloud OAuth web client; both must list
+# https://hspnzjvqozjphuhkknam.supabase.co/auth/v1/callback as their redirect/return URL.
+[auth.external.apple]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_APPLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
+
+[auth.external.google]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
 
 [functions.create-checkout-session]
 verify_jwt = true

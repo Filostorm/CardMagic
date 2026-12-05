@@ -140,7 +140,11 @@
           }
         }
       ],
-      "./plugins/with-ios-source-rn-and-fmt"
+      "./plugins/with-ios-source-rn-and-fmt",
+      "expo-asset",
+      "expo-image",
+      "expo-sharing",
+      "expo-status-bar"
     ],
     "extra": {
       "eas": {

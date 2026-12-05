@@ -10,8 +10,7 @@ import {
   Share,
   Text,
   TextInput,
-  TextInputSelectionChangeEventData,
-  NativeSyntheticEvent,
+  TextInputSelectionChangeEvent,
   View,
 } from "react-native";
 
@@ -4063,7 +4062,7 @@ function RichTextEditor({
     setSelectionRange({ start: suggestion.cursorIndex, end: suggestion.cursorIndex });
     setForcedSelectionRange({ start: suggestion.cursorIndex, end: suggestion.cursorIndex });
   };
-  const updateSelection = (event: NativeSyntheticEvent<TextInputSelectionChangeEventData>) => {
+  const updateSelection = (event: TextInputSelectionChangeEvent) => {
     const nextSelection = event.nativeEvent.selection;
 
     setSelectionRange(nextSelection);

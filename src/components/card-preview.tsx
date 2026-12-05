@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { Pencil } from "lucide-react-native";
-import { memo, type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ComponentProps, type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -2415,7 +2415,7 @@ function CardPreviewComponent({
       : 0;
   const startArtTransform = useRef(artTransform);
   const initialPinchDistance = useRef<number | null>(null);
-  const manaCostInputRef = useRef<TextInput>(null);
+  const manaCostInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const rawManaCostRenderRect =
     !hasManaSymbols && !isManaCostFocused
       ? { ...defaultManaRect, x: titleBaseRect.x + titleBaseRect.width + 8, width: 0 }

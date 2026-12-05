@@ -26,6 +26,7 @@ export const CARDMAGIC_PATCH_NOTES: PatchNoteEntry[] = [
     bullets: [
       "The account screen on the web now offers Continue with Apple and Continue with Google alongside email and password.",
       "If a provider sign-in is cancelled or fails, the account screen reopens with the reason so you can retry.",
+      "CardMagic now runs on the current Expo SDK 58 and React Native 0.88 platform, with a slightly smaller initial web download.",
     ],
   },
   {

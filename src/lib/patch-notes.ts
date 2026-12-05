@@ -20,6 +20,15 @@ export type PatchNoteBullet =
 
 export const CARDMAGIC_PATCH_NOTES: PatchNoteEntry[] = [
   {
+    version: "3.39.7",
+    date: "2026-12-05",
+    title: "White adventure spell names",
+    branches: ["beta"],
+    bullets: [
+      "The adventure spell's name is now white like its type line, matching printed adventure cards.",
+    ],
+  },
+  {
     version: "3.39.6",
     date: "2026-12-05",
     title: "Readable adventure type lines",

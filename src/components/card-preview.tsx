@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { Pencil } from "lucide-react-native";
-import { memo, type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ComponentProps, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -788,6 +788,28 @@ const EXPORT_TITLE_KERNING_FIX =
     : TITLE_KERNING_FIX;
 function getExportTitleText(title: string) {
   return (title || "Untitled").replace(/\bV(?=[a-z])/g, "V\u200A");
+}
+
+// Rules-style editors only mount once their section is active, so the press that
+// activates the section has no input to land on. The returned function focuses the
+// given editor immediately when it is mounted, or right after the section activates.
+function useInlineEditorFocus(active: boolean) {
+  const pendingInputRef = useRef<RefObject<TextInput | null> | null>(null);
+
+  useEffect(() => {
+    if (active) {
+      pendingInputRef.current?.current?.focus();
+    }
+    pendingInputRef.current = null;
+  }, [active]);
+
+  return (inputRef: RefObject<TextInput | null>) => {
+    if (active) {
+      inputRef.current?.focus();
+    } else {
+      pendingInputRef.current = inputRef;
+    }
+  };
 }
 
 function getWebSafeEditableTextMetrics(fontSize: number, lineHeight: number) {
@@ -2222,6 +2244,9 @@ function CardPreviewComponent({
     };
   })();
   const rulesSheetZoneRect = textBoxFrameRect;
+  const rulesTextInputRef = useRef<TextInput>(null);
+  const flavorTextInputRef = useRef<TextInput>(null);
+  const focusInlineEditor = useInlineEditorFocus(activeSection === "rules");
   const handleRulesTextPress = (event: GestureResponderEvent) => {
     if (
       activeSection !== "rules" &&
@@ -2231,6 +2256,10 @@ function CardPreviewComponent({
       return;
     }
 
+    // An empty text box is routed to the sheet, so only hand focus to an editor with text.
+    if (faceCard.rulesText.trim().length > 0) {
+      focusInlineEditor(rulesTextInputRef);
+    }
     onSectionPress("rules");
   };
   const handleFlavorTextPress = (event: GestureResponderEvent) => {
@@ -2242,6 +2271,9 @@ function CardPreviewComponent({
       return;
     }
 
+    if (faceCard.flavorText.trim().length > 0) {
+      focusInlineEditor(flavorTextInputRef);
+    }
     onSectionPress("rules");
   };
   useEffect(() => {
@@ -3831,6 +3863,7 @@ function CardPreviewComponent({
                 </View>
               ) : null}
               <TextInput
+                ref={rulesTextInputRef}
                 accessibilityLabel="Rules text"
                 value={faceCard.rulesText}
                 onChangeText={(rulesText) => updateFace({ rulesText })}
@@ -3936,6 +3969,7 @@ function CardPreviewComponent({
         >
           {activeSection === "rules" ? (
             <TextInput
+              ref={flavorTextInputRef}
               accessibilityLabel="Flavor text"
               value={faceCard.flavorText}
               onChangeText={(flavorText) => updateFace({ flavorText })}
@@ -6542,6 +6576,8 @@ function BattleFrontPreview({
     onChange(getTypeLineChangePatch(card, typeLine));
   };
   const stampBackingConfig = getSecurityStampBackingConfig(faceCard, frameIdentity);
+  const battleRulesInputRef = useRef<TextInput>(null);
+  const focusInlineEditor = useInlineEditorFocus(activeSection === "rules");
 
   return (
     <View
@@ -6838,7 +6874,13 @@ function BattleFrontPreview({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Edit battle rules text"
-        onPress={() => onSectionPress("rules")}
+        onPress={() => {
+          // An empty text box is routed to the sheet, so only hand focus to an editor with text.
+          if (faceCard.rulesText.trim().length > 0) {
+            focusInlineEditor(battleRulesInputRef);
+          }
+          onSectionPress("rules");
+        }}
         style={{
           ...battleRectStyle(BATTLE_COORDINATES.rulesPanel),
           overflow: "hidden",
@@ -6857,6 +6899,7 @@ function BattleFrontPreview({
             {activeSection === "rules" ? (
               <>
                 <TextInput
+                  ref={battleRulesInputRef}
                   accessibilityLabel="Battle rules text"
                   value={faceCard.rulesText}
                   onChangeText={(rulesText) => updateFace({ rulesText })}

@@ -20,6 +20,16 @@ export type PatchNoteBullet =
 
 export const CARDMAGIC_PATCH_NOTES: PatchNoteEntry[] = [
   {
+    version: "3.39.4",
+    date: "2026-12-05",
+    title: "One-click card text editing",
+    branches: ["beta"],
+    bullets: [
+      "Clicking the card name, type line, or power/toughness on the card now starts editing on the first click instead of needing a second one.",
+      "Clicking rules or flavor text on the card puts the cursor straight into the inline editor.",
+    ],
+  },
+  {
     version: "3.39.3",
     date: "2026-11-09",
     title: "Saved sets restored",

@@ -224,7 +224,10 @@ export function CardTransformSurface({
 
   return (
     <View style={{ width: outerWidth, height: outerHeight }}>
-      {interactive ? <GestureDetector gesture={pan}>{content}</GestureDetector> : content}
+      {/* Keep the detector mounted and gate the gesture with `pan.enabled(interactive)`.
+          Wrapping conditionally changes the element type at this position, which
+          remounts the whole card and drops focus from the inline field being edited. */}
+      <GestureDetector gesture={pan}>{content}</GestureDetector>
     </View>
   );
 }

@@ -20,6 +20,17 @@ export type PatchNoteBullet =
 
 export const CARDMAGIC_PATCH_NOTES: PatchNoteEntry[] = [
   {
+    version: "3.39.8",
+    date: "2026-12-05",
+    title: "Cursor lands where you click",
+    branches: ["beta"],
+    bullets: [
+      "Clicking a word in rules text, flavor text, an adventure spell field, or a Battle's text on the card now puts the cursor at that word instead of at the start of the text.",
+      "Flavor text, adventure rules, and Battle text no longer shift when you start editing them on the card. Battles now have separate rules and flavor editors, laid out like the printed text.",
+      "The Saga chapter editor on the card now starts with the cursor at the end of the text.",
+    ],
+  },
+  {
     version: "3.39.7",
     date: "2026-12-05",
     title: "White adventure spell names",

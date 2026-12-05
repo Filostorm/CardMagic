@@ -13,6 +13,7 @@ import {
   StyleProp,
   Text,
   TextInput,
+  TextStyle,
   View,
   ViewStyle,
 } from "react-native";
@@ -795,31 +796,133 @@ function getExportTitleText(title: string) {
   return (title || "Untitled").replace(/\bV(?=[a-z])/g, "V\u200A");
 }
 
+// The selected-section ring for boxes that swap rendered text for an editor: drawn over
+// the box rather than as its border, which would inset the text by the border width
+// and move it out from under the press that selected it.
+function SectionRing({ radius }: { radius: number }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        borderWidth: 2,
+        borderColor: "#1d9bf0",
+        borderRadius: radius,
+        borderCurve: "continuous",
+      }}
+    />
+  );
+}
+
+type AutoHeightTextInputProps = Omit<ComponentProps<typeof TextInput>, "style" | "multiline" | "value"> & {
+  inputRef?: RefObject<TextInput | null>;
+  value: string;
+  // Font metrics and colour, shared by the sizing copy and the input.
+  textStyle: TextStyle;
+};
+
+// A multiline editor exactly as tall as its text, the way rendered text is: an
+// invisible copy of the value sizes the box and the input fills it. This keeps an
+// editor laid out where the rendered text was, so nothing shifts when it takes over,
+// a press maps to the word under it, and long text is not clipped.
+function AutoHeightTextInput({ inputRef, value, textStyle, ...props }: AutoHeightTextInputProps) {
+  return (
+    <View>
+      <Text aria-hidden selectable={false} style={[textStyle, { opacity: 0 }]}>
+        {/* A trailing newline, or no text at all, would otherwise collapse the last line. */}
+        {value.length === 0 || value.endsWith("\n") ? `${value}\u200b` : value}
+      </Text>
+      <TextInput
+        ref={inputRef}
+        value={value}
+        multiline
+        blurOnSubmit={false}
+        submitBehavior="newline"
+        scrollEnabled={false}
+        {...props}
+        style={[
+          textStyle,
+          {
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+            padding: 0,
+            overflow: "hidden",
+            backgroundColor: "transparent",
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
+type PressPoint = { pageX: number; pageY: number };
+
+// Focuses a rules-section editor the way a direct click on it would. On web the caret
+// goes to the pressed point (a press beside the text resolves to the nearest line),
+// or to the end of the text when there is no press point to map. Native keeps its
+// default caret.
+function focusInlineEditor(input: TextInput | null, press: PressPoint | null) {
+  input?.focus();
+
+  if (Platform.OS !== "web" || !input) {
+    return;
+  }
+
+  const element = input as unknown as HTMLInputElement | HTMLTextAreaElement;
+  let offset = element.value.length;
+
+  if (press) {
+    const bounds = element.getBoundingClientRect();
+    const caret = document.caretPositionFromPoint?.(
+      Math.min(Math.max(press.pageX - window.scrollX, bounds.left + 1), bounds.right - 1),
+      Math.min(Math.max(press.pageY - window.scrollY, bounds.top + 1), bounds.bottom - 1),
+    );
+
+    if (caret?.offsetNode === element) {
+      offset = caret.offset;
+    }
+  }
+
+  element.setSelectionRange(offset, offset);
+}
+
 // Rules-section editors only mount once the section is active, so the press that
 // activates it has no input to land on. The returned function selects the section
 // and focuses the given editor: immediately when it is already mounted, otherwise
-// right after it mounts. An empty text box opens the rules sheet instead, so no
+// right after it mounts. Pass the press event when the editor is laid out where the
+// rendered text was, so the caret lands on the pressed character; without it the
+// caret goes to the end. An empty text box opens the rules sheet instead, so no
 // focus is queued for it.
 function useInlineRulesEdit(
-  activeSection: CardSection | null | undefined,
+  active: boolean,
   faceCard: CardDraft,
   onSectionPress: SectionPressHandler,
 ) {
-  const active = activeSection === "rules";
-  const pendingInputRef = useRef<RefObject<TextInput | null> | null>(null);
+  const pendingRef = useRef<{ inputRef: RefObject<TextInput | null>; press: PressPoint | null } | null>(null);
 
   useEffect(() => {
-    if (active) {
-      pendingInputRef.current?.current?.focus();
+    const pending = pendingRef.current;
+    pendingRef.current = null;
+
+    if (active && pending) {
+      focusInlineEditor(pending.inputRef.current, pending.press);
     }
-    pendingInputRef.current = null;
   }, [active]);
 
-  return (inputRef: RefObject<TextInput | null>) => {
+  return (inputRef: RefObject<TextInput | null>, event?: GestureResponderEvent) => {
+    const press = event ? { pageX: event.nativeEvent.pageX, pageY: event.nativeEvent.pageY } : null;
+
     if (active) {
-      inputRef.current?.focus();
+      focusInlineEditor(inputRef.current, press);
     } else if (!isCardTextBoxEmpty(faceCard)) {
-      pendingInputRef.current = inputRef;
+      pendingRef.current = { inputRef, press };
     }
     onSectionPress("rules");
   };
@@ -2263,7 +2366,7 @@ function CardPreviewComponent({
   const adventureManaCostInputRef = useRef<TextInput>(null);
   const adventureTypeLineInputRef = useRef<TextInput>(null);
   const adventureRulesInputRef = useRef<TextInput>(null);
-  const editRulesInline = useInlineRulesEdit(activeSection, faceCard, onSectionPress);
+  const editRulesInline = useInlineRulesEdit(activeSection === "rules", faceCard, onSectionPress);
   const handleRulesTextPress = (event: GestureResponderEvent) => {
     if (
       activeSection !== "rules" &&
@@ -2273,7 +2376,7 @@ function CardPreviewComponent({
       return;
     }
 
-    editRulesInline(rulesTextInputRef);
+    editRulesInline(rulesTextInputRef, event);
   };
   const handleFlavorTextPress = (event: GestureResponderEvent) => {
     if (
@@ -2284,7 +2387,7 @@ function CardPreviewComponent({
       return;
     }
 
-    editRulesInline(flavorTextInputRef);
+    editRulesInline(flavorTextInputRef, event);
   };
   useEffect(() => {
     let cancelled = false;
@@ -3599,7 +3702,7 @@ function CardPreviewComponent({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit adventure spell"
-            onPress={() => editRulesInline(adventureNameInputRef)}
+            onPress={(event) => editRulesInline(adventureNameInputRef, event)}
             style={{
               ...rectStyle({
                 x: ADVENTURE_SPELL_LAYOUT.nameRect.x,
@@ -3619,7 +3722,7 @@ function CardPreviewComponent({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit adventure name"
-            onPress={() => editRulesInline(adventureNameInputRef)}
+            onPress={(event) => editRulesInline(adventureNameInputRef, event)}
             style={{
               ...rectStyle(ADVENTURE_SPELL_LAYOUT.nameRect),
               justifyContent: "center",
@@ -3665,7 +3768,7 @@ function CardPreviewComponent({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit adventure mana cost"
-            onPress={() => editRulesInline(adventureManaCostInputRef)}
+            onPress={(event) => editRulesInline(adventureManaCostInputRef, event)}
             style={{
               ...rectStyle(ADVENTURE_SPELL_LAYOUT.manaCostRect),
               alignItems: "flex-end",
@@ -3720,7 +3823,7 @@ function CardPreviewComponent({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit adventure type line"
-            onPress={() => editRulesInline(adventureTypeLineInputRef)}
+            onPress={(event) => editRulesInline(adventureTypeLineInputRef, event)}
             style={{
               ...rectStyle(ADVENTURE_SPELL_LAYOUT.typeLineRect),
               justifyContent: "center",
@@ -3766,35 +3869,26 @@ function CardPreviewComponent({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit adventure rules text"
-            onPress={() => editRulesInline(adventureRulesInputRef)}
+            onPress={(event) => editRulesInline(adventureRulesInputRef, event)}
             style={{
               ...rectStyle(ADVENTURE_SPELL_LAYOUT.rulesRect),
               justifyContent: "center",
-              ...zone("rules", 4),
             }}
           >
+            {activeSection === "rules" ? <SectionRing radius={4} /> : null}
             {activeSection === "rules" ? (
-              <TextInput
-                ref={adventureRulesInputRef}
+              <AutoHeightTextInput
+                inputRef={adventureRulesInputRef}
                 accessibilityLabel="Adventure rules text"
                 value={adventureDefaults.rulesText}
                 onChangeText={(adventureRulesText) => onChange({ adventureRulesText })}
                 onFocus={() => onSectionPress("rules")}
                 placeholder="Adventure rules"
                 placeholderTextColor={frameStyle.mutedInk}
-                multiline
-                blurOnSubmit={false}
-                submitBehavior="newline"
-                scrollEnabled={false}
-                style={{
+                textStyle={{
                   color: frameStyle.ink,
                   fontFamily: FULL_MAGIC_PACK.fontFamilies.body,
                   ...getWebSafeEditableTextMetrics(12 * scale, 14.4 * scale),
-                  width: "100%",
-                  padding: 0,
-                  overflow: "hidden",
-                  backgroundColor: "transparent",
-                  textAlignVertical: "center",
                 }}
               />
             ) : (
@@ -4008,6 +4102,9 @@ function CardPreviewComponent({
                 width: "100%",
                 height: "100%",
                 padding: 0,
+                // Same inset as the rendered text below, so the text stays put when
+                // the editor takes over and a click lands on the word it was aimed at.
+                paddingTop: displayedFlavorVerticalInset,
                 overflow: "hidden",
                 backgroundColor: "transparent",
                 textAlignVertical: "top",
@@ -6595,7 +6692,8 @@ function BattleFrontPreview({
   };
   const stampBackingConfig = getSecurityStampBackingConfig(faceCard, frameIdentity);
   const battleRulesInputRef = useRef<TextInput>(null);
-  const editRulesInline = useInlineRulesEdit(activeSection, faceCard, onSectionPress);
+  const battleFlavorInputRef = useRef<TextInput>(null);
+  const editRulesInline = useInlineRulesEdit(activeSection === "rules", faceCard, onSectionPress);
 
   return (
     <View
@@ -6892,13 +6990,13 @@ function BattleFrontPreview({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Edit battle rules text"
-        onPress={() => editRulesInline(battleRulesInputRef)}
+        onPress={(event) => editRulesInline(battleRulesInputRef, event)}
         style={{
           ...battleRectStyle(BATTLE_COORDINATES.rulesPanel),
           overflow: "hidden",
-          ...(activeSection === "rules" ? zone("rules", 10) : {}),
         }}
       >
+        {activeSection === "rules" ? <SectionRing radius={10} /> : null}
         <BattleRotatedInner rect={BATTLE_COORDINATES.rulesPanel} scale={scale}>
           <View
             style={{
@@ -6909,81 +7007,61 @@ function BattleFrontPreview({
             }}
           >
             {activeSection === "rules" ? (
+              <AutoHeightTextInput
+                inputRef={battleRulesInputRef}
+                accessibilityLabel="Battle rules text"
+                value={faceCard.rulesText}
+                onChangeText={(rulesText) => updateFace({ rulesText })}
+                onFocus={() => onSectionPress("rules")}
+                placeholder="When this battle enters..."
+                placeholderTextColor="#5d6358"
+                textStyle={{
+                  color: battleInk,
+                  fontFamily: FULL_MAGIC_PACK.fontFamilies.body,
+                  ...getWebSafeEditableTextMetrics(rulesFontSize * scale, rulesLineHeight * scale),
+                }}
+              />
+            ) : (
+              <InlineSymbolText
+                value={displayedRulesText}
+                color={battleInk}
+                fontFamily={FULL_MAGIC_PACK.fontFamilies.body}
+                italicFontFamily={FULL_MAGIC_PACK.fontFamilies.italic}
+                fontSize={rulesFontSize * scale}
+                lineHeight={rulesLineHeight * scale}
+                symbolSize={rulesFontSize * scale * 1.16}
+              />
+            )}
+            {hasFlavor ? (
               <>
-                <TextInput
-                  ref={battleRulesInputRef}
-                  accessibilityLabel="Battle rules text"
-                  value={faceCard.rulesText}
-                  onChangeText={(rulesText) => updateFace({ rulesText })}
-                  onFocus={() => onSectionPress("rules")}
-                  placeholder="When this battle enters..."
-                  placeholderTextColor="#5d6358"
-                  multiline
-                  blurOnSubmit={false}
-                  submitBehavior="newline"
-                  scrollEnabled={false}
+                <View
                   style={{
-                    flex: 1,
-                    color: battleInk,
-                    fontFamily: FULL_MAGIC_PACK.fontFamilies.body,
-                    ...getWebSafeEditableTextMetrics(
-                      rulesFontSize * scale,
-                      rulesLineHeight * scale,
-                    ),
-                    padding: 0,
-                    overflow: "hidden",
-                    backgroundColor: "transparent",
-                    textAlignVertical: "center",
+                    height: 1,
+                    marginVertical: 4 * scale,
+                    backgroundColor: "rgba(57, 58, 46, 0.38)",
                   }}
                 />
-                {hasFlavor ? (
-                  <TextInput
-                    accessibilityLabel="Battle flavor text"
-                    value={faceCard.flavorText}
-                    onChangeText={(flavorText) => updateFace({ flavorText })}
-                    onFocus={() => onSectionPress("rules")}
-                    placeholder="Flavor text"
-                    placeholderTextColor="#5d6358"
-                    multiline
-                    blurOnSubmit={false}
-                    submitBehavior="newline"
-                    scrollEnabled={false}
-                    style={{
-                      minHeight: 20 * scale,
-                      color: battleInk,
-                      fontFamily: FULL_MAGIC_PACK.fontFamilies.italic,
-                      ...getWebSafeEditableTextMetrics(
-                        rulesFontSize * scale,
-                        rulesLineHeight * scale,
-                      ),
-                      padding: 0,
-                      overflow: "hidden",
-                      backgroundColor: "transparent",
-                      textAlignVertical: "center",
-                    }}
-                  />
-                ) : null}
-              </>
-            ) : (
-              <>
-                <InlineSymbolText
-                  value={displayedRulesText}
-                  color={battleInk}
-                  fontFamily={FULL_MAGIC_PACK.fontFamilies.body}
-                  italicFontFamily={FULL_MAGIC_PACK.fontFamilies.italic}
-                  fontSize={rulesFontSize * scale}
-                  lineHeight={rulesLineHeight * scale}
-                  symbolSize={rulesFontSize * scale * 1.16}
-                />
-                {hasFlavor ? (
-                  <>
-                    <View
-                      style={{
-                        height: 1,
-                        marginVertical: 4 * scale,
-                        backgroundColor: "rgba(57, 58, 46, 0.38)",
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit battle flavor text"
+                  onPress={(event) => editRulesInline(battleFlavorInputRef, event)}
+                >
+                  {activeSection === "rules" ? (
+                    <AutoHeightTextInput
+                      inputRef={battleFlavorInputRef}
+                      accessibilityLabel="Battle flavor text"
+                      value={faceCard.flavorText}
+                      onChangeText={(flavorText) => updateFace({ flavorText })}
+                      onFocus={() => onSectionPress("rules")}
+                      placeholder="Flavor text"
+                      placeholderTextColor="#5d6358"
+                      textStyle={{
+                        color: battleInk,
+                        fontFamily: FULL_MAGIC_PACK.fontFamilies.italic,
+                        ...getWebSafeEditableTextMetrics(rulesFontSize * scale, rulesLineHeight * scale),
                       }}
                     />
+                  ) : (
                     <InlineSymbolText
                       value={displayedFlavorText}
                       color={battleInk}
@@ -6992,10 +7070,10 @@ function BattleFrontPreview({
                       lineHeight={rulesLineHeight * scale}
                       symbolSize={rulesFontSize * scale}
                     />
-                  </>
-                ) : null}
+                  )}
+                </Pressable>
               </>
-            )}
+            ) : null}
           </View>
         </BattleRotatedInner>
       </Pressable>
@@ -7415,6 +7493,8 @@ function SagaRulesPanel({
   const visualLayout = getSagaVisualLayout(layout.entries);
   const textAreaRect = TYPE_FRAME_SECTION_RECTS.saga?.textArea ?? CARD_COORDINATES.textArea;
   const chapterEditorText = getSagaEditableChapterText(layout.entries);
+  const sagaRulesInputRef = useRef<TextInput>(null);
+  const editRulesInline = useInlineRulesEdit(active, faceCard, onSectionPress);
   const editableChapterText = active
     ? getSagaEditableChapterTextFromRules(faceCard.rulesText, layout.reminderText, chapterEditorText)
     : chapterEditorText;
@@ -7424,7 +7504,7 @@ function SagaRulesPanel({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Edit Saga chapter text"
-        onPress={() => onSectionPress("rules")}
+        onPress={() => editRulesInline(sagaRulesInputRef)}
         style={{
           ...rectStyle(textAreaRect),
           ...zone("rules", 3),
@@ -7432,6 +7512,7 @@ function SagaRulesPanel({
       >
         {active ? (
           <TextInput
+            ref={sagaRulesInputRef}
             accessibilityLabel="Saga rules text"
             value={editableChapterText}
             onChangeText={(rulesText) =>
@@ -7446,7 +7527,6 @@ function SagaRulesPanel({
             placeholder={"I —\nII —\nIII —"}
             placeholderTextColor="rgba(24, 24, 20, 0.48)"
             multiline
-            autoFocus
             blurOnSubmit={false}
             submitBehavior="newline"
             scrollEnabled={false}

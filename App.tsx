@@ -270,6 +270,7 @@ import {
   type UserProgressProfile,
 } from "@/lib/progression";
 import {fetchCardMagicReleaseDeployment, type CardMagicReleaseDeployment} from "@/lib/release-metadata";
+import {parseOAuthRedirect, stripOAuthRedirectParams} from "@/lib/oauth-redirect";
 import {isSupabaseConfigured, supabase} from "@/lib/supabase";
 import {getSplitHalf, getSplitLayout, isSplitTypeFrame, toSplitHalfCard} from "@/lib/split-card";
 import {
@@ -6990,6 +6991,10 @@ export default function App() {
   const [creditStoreOpen, setCreditStoreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountPasswordRecoveryMode, setAccountPasswordRecoveryMode] = useState(false);
+  const [oauthRedirect] = useState(() =>
+    parseOAuthRedirect(Platform.OS === "web" && typeof window !== "undefined" ? window.location.href : ""),
+  );
+  const oauthSignInPendingRef = useRef(oauthRedirect.status === "pending");
   const [earlyAccessCodeOpen, setEarlyAccessCodeOpen] = useState(false);
   const [accountUser, setAccountUser] = useState<SupabaseUser | null>(null);
   const [accountAuthHydrated, setAccountAuthHydrated] = useState(!isSupabaseConfigured);
@@ -8612,7 +8617,15 @@ export default function App() {
       setAccountPasswordRecoveryMode(true);
       setAccountOpen(true);
     }
-  }, []);
+
+    if (oauthRedirect.status !== "none") {
+      window.history.replaceState({}, "", stripOAuthRedirectParams(window.location.href));
+    }
+
+    if (oauthRedirect.status === "error") {
+      setAccountOpen(true);
+    }
+  }, [oauthRedirect]);
 
   const loadAccountNotifications = useCallback(async () => {
     if (!accountUser) {
@@ -9038,6 +9051,15 @@ export default function App() {
       setEarlyAccessCodeOpen(true);
     })();
   }, [accountUser?.id]);
+
+  // An Apple/Google sign-in completes after a full-page redirect, so the success handling
+  // the account modal normally triggers runs here once the returned session resolves.
+  useEffect(() => {
+    if (oauthSignInPendingRef.current && accountUser) {
+      oauthSignInPendingRef.current = false;
+      showLoginSuccessToast();
+    }
+  }, [accountUser, showLoginSuccessToast]);
 
   const closeEarlyAccessCodePrompt = useCallback(() => {
     setEarlyAccessCodeOpen(false);
@@ -13711,6 +13733,7 @@ export default function App() {
           visible={accountOpen}
           user={accountUser}
           passwordRecoveryMode={accountPasswordRecoveryMode}
+          initialMessage={oauthRedirect.status === "error" ? oauthRedirect.message : null}
           onClose={closeAccountModal}
           onAuthSuccess={showLoginSuccessToast}
           onPasswordRecoveryComplete={() => setAccountPasswordRecoveryMode(false)}

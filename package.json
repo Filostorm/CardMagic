@@ -1,6 +1,6 @@
 {
   "name": "cardmagic",
-  "version": "3.39.3",
+  "version": "3.40.0",
   "main": "index.ts",
   "scripts": {
     "test": "vitest run",

@@ -21,8 +21,11 @@ await writeFile(
     "/_expo/static/*",
     "  Cache-Control: public, max-age=31536000, immutable",
     "",
+    // Card frame art and fonts are also loaded cross-origin by Commander Toolbox's card maker;
+    // web fonts and canvas export require CORS approval from the asset host.
     "/assets/*",
     "  Cache-Control: public, max-age=31536000, immutable",
+    "  Access-Control-Allow-Origin: *",
     "",
   ].join("\n"),
 );

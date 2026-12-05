@@ -723,6 +723,11 @@ const ADVENTURE_SPELL_LAYOUT: AdventureSpellLayout = {
   rulesRect: { x: 29, y: 375, width: 157, height: 106 },
 };
 
+// MSE's adventure style paints the spell type line white on the dark binding bar
+// (`swap_fonts_type2_default`).
+const ADVENTURE_TYPE_LINE_INK = "#ffffff";
+const ADVENTURE_TYPE_LINE_MUTED_INK = "rgba(255, 255, 255, 0.68)";
+
 const SAGA_COORDINATES = {
   paper: { x: 28, y: 58, width: 160, height: 380 },
   bookmark: { x: 15, y: 60, width: 27, height: 372 },
@@ -3731,10 +3736,10 @@ function CardPreviewComponent({
                 }
                 onFocus={() => onSectionPress("rules")}
                 placeholder="Instant — Adventure"
-                placeholderTextColor={frameStyle.mutedInk}
+                placeholderTextColor={ADVENTURE_TYPE_LINE_MUTED_INK}
                 numberOfLines={1}
                 style={{
-                  color: frameStyle.ink,
+                  color: ADVENTURE_TYPE_LINE_INK,
                   fontFamily: FULL_MAGIC_PACK.fontFamilies.title,
                   ...getWebSafeEditableTextMetrics(11 * scale, 14 * scale),
                   padding: 0,
@@ -3748,7 +3753,7 @@ function CardPreviewComponent({
                 adjustsFontSizeToFit
                 minimumFontScale={0.65}
                 style={{
-                  color: frameStyle.ink,
+                  color: ADVENTURE_TYPE_LINE_INK,
                   fontFamily: FULL_MAGIC_PACK.fontFamilies.title,
                   fontSize: 11 * scale,
                   lineHeight: 14 * scale,
